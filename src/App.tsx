@@ -68,18 +68,16 @@ import {
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
 const THEME_BAR_COLORS: Record<string, string> = {
-  light: '#F1F5FA',
-  midnight: '#080C16',
-  obsidian: '#050608',
-  nordic: '#161B25',
-  espresso: '#12100E',
+  light: '#FFFFFF',
+  midnight: '#111827',
+  obsidian: '#0D0F14',
+  nordic: '#1F2634',
+  espresso: '#1B1816',
 };
 
 export default function App() {
   const [state, setState] = useState<DashboardState>(() => loadPersistedState());
-  const [mobileTab, setMobileTab] = useState<MobileTab>(() =>
-    state.mode === 'entry' ? 'entry' : 'overall'
-  );
+  const [mobileTab, setMobileTab] = useState<MobileTab>('overall');
   const [hoverTarget, setHoverTarget] = useState<HoverTarget | null>(null);
 
   // Modals & Popovers
@@ -145,7 +143,9 @@ export default function App() {
 
   const setMode = (mode: DashboardMode) => {
     updateState((prev) => ({ ...prev, mode }));
-    setMobileTab(mode === 'entry' ? 'entry' : 'overall');
+    if (mode === 'overall') {
+      setMobileTab('overall');
+    }
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -154,16 +154,16 @@ export default function App() {
       setMobileToolsOpen(true);
       return;
     }
+    if (tab === 'entry') return;
     setMobileTab(tab);
-    if (tab === 'entry' && state.mode !== 'entry') {
-      updateState((prev) => ({ ...prev, mode: 'entry' }));
-    } else if ((tab === 'overall' || tab === 'matrix') && state.mode !== 'overall') {
+    if (state.mode !== 'overall') {
       updateState((prev) => ({ ...prev, mode: 'overall' }));
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const jumpToPeriodCell = (periodIdx: number) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return;
     if (!Number.isInteger(periodIdx) || periodIdx < -1 || periodIdx > 12) return;
     updateState((prev) => ({
       ...prev,
@@ -171,7 +171,6 @@ export default function App() {
       summaryMonth: periodIdx >= 0 && periodIdx <= 11 ? periodIdx : prev.summaryMonth,
       mode: 'entry',
     }));
-    setMobileTab('entry');
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -698,15 +697,16 @@ export default function App() {
 
   const yr = state.selectedYear;
   const prevYrLabel = String(yr - 1);
-  const showChartsOnMobile = mobileTab === 'overall';
+  const showChartsOnMobile = mobileTab !== 'matrix';
   const showMatrixOnMobile = mobileTab === 'matrix';
 
   return (
-    <div className="min-h-dvh flex flex-col">
+    <div className="min-h-dvh flex flex-col overflow-x-clip">
       {/* Top Sticky Header */}
       <header
-        className="sticky top-0 z-40 border-b border-[var(--border)] backdrop-blur-xl safe-top"
-        style={{ background: 'var(--hdr-bg)' }}
+        className={`sticky top-0 z-40 safe-top bg-[var(--surface)] md:bg-[var(--hdr-bg)] md:backdrop-blur-xl ${
+          showChartsOnMobile ? 'border-b-0 md:border-b' : 'border-b'
+        } border-[var(--border)]`}
       >
         <div className="px-3 sm:px-5 h-[54px] flex items-center justify-between gap-3">
           {/* Left: Brand */}
@@ -844,11 +844,17 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full px-3 sm:px-4 pt-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-8 flex flex-col gap-3">
+      <main
+        className={`flex-1 w-full ${
+          showChartsOnMobile ? 'px-0 pt-0' : 'px-3 pt-3'
+        } md:px-4 md:pt-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-8 flex flex-col gap-3`}
+      >
         {/* Sample Demo Banner */}
         {state.isDemoData && (
           <div
-            className="rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs border"
+            className={`rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs border ${
+              showChartsOnMobile ? 'order-2 md:order-none mx-3 md:mx-0' : ''
+            }`}
             style={{ background: 'var(--a-dim)', borderColor: 'var(--a-ring)' }}
           >
             <div className="text-[var(--text)]">
@@ -874,177 +880,191 @@ export default function App() {
           </div>
         )}
 
-        {state.mode === 'overall' ? (
-          <>
-            {/* Summary 3-Chart Bento Card (Visible on Desktop OR Mobile 'Overview' tab) */}
-            <section
-              className={`${
-                showChartsOnMobile ? 'flex' : 'hidden md:flex'
-              } bg-[var(--surface)] border border-[var(--border)] rounded-[14px] shadow-[var(--sh)] flex-col overflow-hidden md:h-[calc(100vh-84px)] md:min-h-[480px]`}
-            >
-              <div className="px-3.5 py-2.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 shrink-0">
-                <h1 className="font-display text-[15px] font-extrabold tracking-tight text-[var(--text)]">
-                  Summary
-                </h1>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setStocktakeOpen(true)}
-                    className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--s2)] text-xs font-semibold whitespace-nowrap"
-                  >
-                    Edit {prevYrLabel}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleRollOverToNextYear}
-                    className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--s2)] text-xs font-semibold whitespace-nowrap"
-                  >
-                    Roll to {yr + 1} &rarr;
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCategoriesModalGroup({ open: true, group: null })}
-                    className="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--s2)] flex items-center justify-center text-[var(--muted)] hover:text-[var(--accent)]"
-                    title="Manage Category & Breakdown"
-                    aria-label="Manage Category & Breakdown"
-                  >
-                    <Settings className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex-1 min-h-0 p-2.5 sm:p-3 bg-[var(--s2)]">
-                <div className="h-full grid grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:grid-rows-2 gap-3">
-                  {/* Left 2/3: Monthly Sankey */}
-                  <div className="md:row-span-2 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-3 flex flex-col min-h-[260px] md:min-h-0 shadow-xs">
-                    <div className="flex items-center justify-between gap-2 mb-1 shrink-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-display text-sm font-extrabold text-[var(--text)]">
-                          Monthly
-                        </span>
-                        <select
-                          value={analytics.summaryMonth}
-                          onChange={(e) => setSummaryMonth(parseInt(e.target.value, 10))}
-                          className="fin-select text-xs font-bold py-1 pl-2.5 pr-7"
-                          aria-label="Select Month"
-                        >
-                          {MONTHS_FULL.map((mName, idx) => (
-                            <option key={mName} value={idx}>
-                              {mName}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <span className="text-[11px] text-[var(--muted)] md:hidden">
-                        Tap a flow for breakdown
-                      </span>
-                    </div>
-                    <div className="flex-1 min-h-0 relative">
-                      <MonthlySankeySVG
-                        analytics={analytics}
-                        isLarge
-                        hoveredKey={hoveredKey}
-                        onHover={handleHoverChart}
-                        onMove={handleMoveChart}
-                        onLeave={handleLeaveChart}
-                        onTap={handleTapChart}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Top-Right 1/3: YTD Donut */}
-                  <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-3 flex flex-col min-h-[230px] md:min-h-0 shadow-xs">
-                    <div className="flex items-center justify-between gap-2 mb-1 shrink-0">
-                      <span className="font-display text-sm font-extrabold text-[var(--text)]">
-                        YTD
-                      </span>
-                      <span className="text-[11px] text-[var(--muted)]">Jan – Dec</span>
-                    </div>
-                    <div className="flex-1 min-h-0 relative">
-                      <DonutChartSVG
-                        slices={ytdSlices}
-                        chartMode="ytd"
-                        hoveredKey={hoveredKey}
-                        onHover={handleHoverChart}
-                        onMove={handleMoveChart}
-                        onLeave={handleLeaveChart}
-                        onTap={handleTapChart}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Bottom-Right 1/3: Total Donut */}
-                  <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-3 flex flex-col min-h-[230px] md:min-h-0 shadow-xs">
-                    <div className="flex items-center justify-between gap-2 mb-1 shrink-0">
-                      <span className="font-display text-sm font-extrabold text-[var(--text)]">
-                        Total
-                      </span>
-                      <span className="text-[11px] text-[var(--muted)]">Net Assets</span>
-                    </div>
-                    <div className="flex-1 min-h-0 relative">
-                      <DonutChartSVG
-                        slices={totalSlices}
-                        chartMode="total"
-                        hoveredKey={hoveredKey}
-                        onHover={handleHoverChart}
-                        onMove={handleMoveChart}
-                        onLeave={handleLeaveChart}
-                        onTap={handleTapChart}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* 12-Month Matrix (Visible on Desktop OR Mobile 'Matrix' tab) */}
-            <div className={showMatrixOnMobile ? 'block' : 'hidden md:block'}>
-              <ConsolidatedMatrix
-                state={state}
-                analytics={analytics}
-                onSearchChange={(q) => updateState((p) => ({ ...p, entrySearch: q }))}
-                onToggleCollapse={(subId) =>
-                  updateState((p) => {
-                    const next = { ...(p.collapsedMatrixSubcats || {}) };
-                    if (next[subId]) delete next[subId];
-                    else next[subId] = true;
-                    return { ...p, collapsedMatrixSubcats: next };
-                  })
-                }
-                onJumpToPeriod={jumpToPeriodCell}
-              />
+        {/* Summary 3-Chart Bento Card (Visible on Desktop Overall Mode OR Mobile 'Overview' tab) */}
+        <section
+          className={`${
+            state.mode === 'overall'
+              ? showChartsOnMobile
+                ? 'flex'
+                : 'hidden md:flex'
+              : showChartsOnMobile
+              ? 'flex md:hidden'
+              : 'hidden'
+          } bg-[var(--surface)] border-b md:border border-[var(--border)] rounded-none md:rounded-[14px] md:shadow-[var(--sh)] flex-col overflow-hidden md:h-[calc(100vh-84px)] md:min-h-[480px]`}
+        >
+          <div className="px-3.5 pt-1.5 pb-2.5 md:py-2.5 bg-[var(--surface)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <h1 className="font-display text-[15px] font-extrabold tracking-tight text-[var(--text)]">
+              Summary
+            </h1>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setStocktakeOpen(true)}
+                className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--s2)] text-xs font-semibold whitespace-nowrap"
+              >
+                Edit {prevYrLabel}
+              </button>
+              <button
+                type="button"
+                onClick={handleRollOverToNextYear}
+                className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--s2)] text-xs font-semibold whitespace-nowrap"
+              >
+                Roll to {yr + 1} &rarr;
+              </button>
+              <button
+                type="button"
+                onClick={() => setCategoriesModalGroup({ open: true, group: null })}
+                className="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--s2)] flex items-center justify-center text-[var(--muted)] hover:text-[var(--accent)]"
+                title="Manage Category & Breakdown"
+                aria-label="Manage Category & Breakdown"
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </button>
             </div>
-          </>
-        ) : (
-          <EntryModeView
+          </div>
+
+          <div className="flex-1 min-h-0 p-2.5 sm:p-3 bg-[var(--s2)]">
+            <div className="h-full grid grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:grid-rows-2 gap-3">
+              {/* Left 2/3: Monthly Sankey */}
+              <div className="md:row-span-2 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-3 flex flex-col min-h-[260px] md:min-h-0 shadow-xs">
+                <div className="flex items-center justify-between gap-2 mb-1 shrink-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-display text-sm font-extrabold text-[var(--text)]">
+                      Monthly
+                    </span>
+                    <select
+                      value={analytics.summaryMonth}
+                      onChange={(e) => setSummaryMonth(parseInt(e.target.value, 10))}
+                      className="fin-select text-xs font-bold py-1 pl-2.5 pr-7"
+                      aria-label="Select Month"
+                    >
+                      {MONTHS_FULL.map((mName, idx) => (
+                        <option key={mName} value={idx}>
+                          {mName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="flex-1 min-h-0 relative">
+                  <MonthlySankeySVG
+                    analytics={analytics}
+                    isLarge
+                    hoveredKey={hoveredKey}
+                    onHover={handleHoverChart}
+                    onMove={handleMoveChart}
+                    onLeave={handleLeaveChart}
+                    onTap={handleTapChart}
+                  />
+                </div>
+              </div>
+
+              {/* Top-Right 1/3: YTD Donut */}
+              <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-3 flex flex-col min-h-[230px] md:min-h-0 shadow-xs">
+                <div className="flex items-center justify-between gap-2 mb-1 shrink-0">
+                  <span className="font-display text-sm font-extrabold text-[var(--text)]">
+                    YTD
+                  </span>
+                  <span className="text-[11px] text-[var(--muted)]">Jan – Dec</span>
+                </div>
+                <div className="flex-1 min-h-0 relative">
+                  <DonutChartSVG
+                    slices={ytdSlices}
+                    chartMode="ytd"
+                    hoveredKey={hoveredKey}
+                    onHover={handleHoverChart}
+                    onMove={handleMoveChart}
+                    onLeave={handleLeaveChart}
+                    onTap={handleTapChart}
+                  />
+                </div>
+              </div>
+
+              {/* Bottom-Right 1/3: Total Donut */}
+              <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-3 flex flex-col min-h-[230px] md:min-h-0 shadow-xs">
+                <div className="flex items-center justify-between gap-2 mb-1 shrink-0">
+                  <span className="font-display text-sm font-extrabold text-[var(--text)]">
+                    Total
+                  </span>
+                  <span className="text-[11px] text-[var(--muted)]">Net Assets</span>
+                </div>
+                <div className="flex-1 min-h-0 relative">
+                  <DonutChartSVG
+                    slices={totalSlices}
+                    chartMode="total"
+                    hoveredKey={hoveredKey}
+                    onHover={handleHoverChart}
+                    onMove={handleMoveChart}
+                    onLeave={handleLeaveChart}
+                    onTap={handleTapChart}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 12-Month Matrix (Visible on Desktop Overall Mode OR Mobile 'Matrix' tab) */}
+        <div
+          className={
+            state.mode === 'overall'
+              ? showMatrixOnMobile
+                ? 'block'
+                : 'hidden md:block'
+              : showMatrixOnMobile
+              ? 'block md:hidden'
+              : 'hidden'
+          }
+        >
+          <ConsolidatedMatrix
             state={state}
             analytics={analytics}
-            hoveredKey={hoveredKey}
-            onSelectMonth={selectEntryMonth}
-            onSummaryMonthChange={setSummaryMonth}
             onSearchChange={(q) => updateState((p) => ({ ...p, entrySearch: q }))}
-            onUpdateAmount={handleUpdateAmount}
-            onUpdateRemark={handleUpdateRemark}
-            onCopyItemFromPrev={handleCopyItemFromPrev}
-            onToggleSubcatCollapse={(subId) =>
+            onToggleCollapse={(subId) =>
               updateState((p) => {
-                const next = { ...(p.collapsedSubcats || {}) };
+                const next = { ...(p.collapsedMatrixSubcats || {}) };
                 if (next[subId]) delete next[subId];
                 else next[subId] = true;
-                return { ...p, collapsedSubcats: next };
+                return { ...p, collapsedMatrixSubcats: next };
               })
             }
-            onClearSingleMonth={handleClearSingleMonth}
-            onOpenCategories={(groupKey) =>
-              setCategoriesModalGroup({ open: true, group: groupKey || null })
-            }
-            onOpenSheetSync={() => setSheetModalOpen(true)}
-            onOpenSplitModal={(subId, itemId) => setSplitCtx({ subId, itemId })}
-            onHoverChart={handleHoverChart}
-            onMoveChart={handleMoveChart}
-            onLeaveChart={handleLeaveChart}
-            onTapChart={handleTapChart}
+            onJumpToPeriod={jumpToPeriodCell}
           />
+        </div>
+
+        {/* Entry Mode (Desktop md+ only; removed on mobile layout) */}
+        {state.mode === 'entry' && (
+          <div className="hidden md:block">
+            <EntryModeView
+              state={state}
+              analytics={analytics}
+              hoveredKey={hoveredKey}
+              onSelectMonth={selectEntryMonth}
+              onSummaryMonthChange={setSummaryMonth}
+              onSearchChange={(q) => updateState((p) => ({ ...p, entrySearch: q }))}
+              onUpdateAmount={handleUpdateAmount}
+              onUpdateRemark={handleUpdateRemark}
+              onCopyItemFromPrev={handleCopyItemFromPrev}
+              onToggleSubcatCollapse={(subId) =>
+                updateState((p) => {
+                  const next = { ...(p.collapsedSubcats || {}) };
+                  if (next[subId]) delete next[subId];
+                  else next[subId] = true;
+                  return { ...p, collapsedSubcats: next };
+                })
+              }
+              onClearSingleMonth={handleClearSingleMonth}
+              onOpenCategories={(groupKey) =>
+                setCategoriesModalGroup({ open: true, group: groupKey || null })
+              }
+              onOpenSheetSync={() => setSheetModalOpen(true)}
+              onOpenSplitModal={(subId, itemId) => setSplitCtx({ subId, itemId })}
+              onHoverChart={handleHoverChart}
+              onMoveChart={handleMoveChart}
+              onLeaveChart={handleLeaveChart}
+              onTapChart={handleTapChart}
+            />
+          </div>
         )}
       </main>
 
@@ -1054,18 +1074,17 @@ export default function App() {
         style={{ background: 'var(--hdr-bg)' }}
         aria-label="Mobile Navigation"
       >
-        <div className="grid grid-cols-4 h-[58px]">
+        <div className="grid grid-cols-3 h-[58px]">
           {[
             { id: 'overall' as MobileTab, label: 'Overview', icon: BarChart3 },
             { id: 'matrix' as MobileTab, label: 'Matrix', icon: Table2 },
-            { id: 'entry' as MobileTab, label: 'Entry', icon: PenSquare },
             { id: 'tools' as MobileTab, label: 'Tools', icon: MoreHorizontal },
           ].map((item) => {
             const Icon = item.icon;
             const active =
               item.id !== 'tools' &&
-              ((state.mode === 'entry' && item.id === 'entry') ||
-                (state.mode === 'overall' && mobileTab === item.id));
+              ((item.id === 'overall' && showChartsOnMobile) ||
+                (item.id === 'matrix' && showMatrixOnMobile));
             return (
               <button
                 key={item.id}

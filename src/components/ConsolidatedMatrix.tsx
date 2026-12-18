@@ -137,7 +137,7 @@ export const ConsolidatedMatrix: React.FC<ConsolidatedMatrixProps> = ({
                   Category &amp; Breakdown
                 </th>
                 <th
-                  className="text-right py-2 px-2 border-r border-dashed border-[var(--border)] cursor-pointer hover:text-[var(--accent)]"
+                  className="text-right py-2 px-2 border-r border-dashed border-[var(--border)] md:cursor-pointer md:hover:text-[var(--accent)]"
                   onClick={() => onJumpToPeriod(-1)}
                   title={`Click to edit ${prevFyLbl} balances`}
                 >
@@ -148,7 +148,7 @@ export const ConsolidatedMatrix: React.FC<ConsolidatedMatrixProps> = ({
                 {MONTHS_SHORT.map((mShort, idx) => (
                   <th
                     key={mShort}
-                    className={`text-right py-2 px-1.5 cursor-pointer hover:text-[var(--accent)] ${
+                    className={`text-right py-2 px-1.5 md:cursor-pointer md:hover:text-[var(--accent)] ${
                       idx > cutoff ? 'opacity-50' : ''
                     }`}
                     onClick={() => onJumpToPeriod(idx)}
@@ -164,7 +164,7 @@ export const ConsolidatedMatrix: React.FC<ConsolidatedMatrixProps> = ({
                   YTD
                 </th>
                 <th
-                  className={`text-right py-2 px-2 cursor-pointer hover:text-[var(--accent)] ${
+                  className={`text-right py-2 px-2 md:cursor-pointer md:hover:text-[var(--accent)] ${
                     cutoff < 11 ? 'opacity-50' : ''
                   }`}
                   onClick={() => onJumpToPeriod(12)}

@@ -21,7 +21,7 @@ export default defineConfig(() => {
           short_name: 'Finance',
           description:
             'Executive personal finance dashboard PWA with cloud sync and offline support for iOS iPhone and iPad.',
-          theme_color: '#F1F5FA',
+          theme_color: '#FFFFFF',
           background_color: '#080C16',
           display: 'standalone',
           start_url: './',

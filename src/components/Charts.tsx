@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { GroupKey, YearAnalytics } from '../types/finance';
 import {
@@ -330,6 +330,66 @@ interface SankeyNode {
   hubH?: number;
   hubY1?: number;
   ly?: number;
+  nameLines?: string[];
+}
+
+function wrapLabelText(text: string, maxChars: number, maxLines = 2): string[] {
+  const clean = text.trim().replace(/\s+/g, ' ');
+  if (!clean) return [''];
+  if (clean.length <= maxChars) return [clean];
+
+  const rawWords = clean.split(' ');
+  const tokens: string[] = [];
+  for (const word of rawWords) {
+    if (word.length <= maxChars) {
+      tokens.push(word);
+      continue;
+    }
+    const parts = word.split(/(?<=[-/])/);
+    if (parts.length > 1) {
+      for (const p of parts) {
+        if (p.length <= maxChars) {
+          tokens.push(p);
+        } else {
+          for (let i = 0; i < p.length; i += maxChars) {
+            tokens.push(p.slice(i, i + maxChars));
+          }
+        }
+      }
+    } else {
+      for (let i = 0; i < word.length; i += maxChars) {
+        tokens.push(word.slice(i, i + maxChars));
+      }
+    }
+  }
+
+  const lines: string[] = [];
+  let current = '';
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const needsSpace = current.length > 0 && !current.endsWith('-') && !current.endsWith('/');
+    const candidate = current ? (needsSpace ? `${current} ${tok}` : `${current}${tok}`) : tok;
+    if (candidate.length <= maxChars) {
+      current = candidate;
+    } else {
+      if (current) lines.push(current);
+      if (lines.length >= maxLines - 1) {
+        const rest = tokens
+          .slice(i)
+          .reduce(
+            (acc, t) => (!acc ? t : acc.endsWith('-') || acc.endsWith('/') ? `${acc}${t}` : `${acc} ${t}`),
+            ''
+          );
+        lines.push(
+          rest.length > maxChars ? `${rest.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…` : rest
+        );
+        return lines;
+      }
+      current = tok;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.slice(0, maxLines);
 }
 
 export const MonthlySankeySVG: React.FC<MonthlySankeyProps> = ({
@@ -347,6 +407,20 @@ export const MonthlySankeySVG: React.FC<MonthlySankeyProps> = ({
   const NLQ = groups.non_liquid_assets;
   const L = groups.liabilities;
 
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const handleChange = () => setIsMobile(mq.matches);
+    handleChange();
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  const mobileLarge = isLarge && isMobile;
   const W = isLarge ? 880 : 570;
   const H = isLarge ? 460 : 290;
   const svgCls = isLarge ? 'pie-svg-lg' : 'pie-svg-sm';
@@ -484,7 +558,7 @@ export const MonthlySankeySVG: React.FC<MonthlySankeyProps> = ({
   const yBot = H - yTop;
   const availSpan = yBot - yTop;
   const nodeGap = isLarge ? 18 : 12;
-  const sidePad = isLarge ? 152 : 134;
+  const sidePad = mobileLarge ? 182 : isLarge ? 168 : 142;
   const nodeW = isLarge ? 13 : 10;
   const leftX = sidePad;
   const rightX = W - sidePad - nodeW;
@@ -534,28 +608,57 @@ export const MonthlySankeySVG: React.FC<MonthlySankeyProps> = ({
     curHubR = nd.hubY1;
   });
 
-  const pctFont = isLarge ? 14.2 : 12.2;
-  const nameFont = isLarge ? 13.0 : 11.4;
-  const valFont = isLarge ? 12.8 : 11.2;
-  const lineStep = isLarge ? 16.5 : 13.5;
-  const minLabelGap = isLarge ? 56 : 44;
+  const pctFont = mobileLarge ? 27.5 : isLarge ? 16.0 : 13.8;
+  const nameFont = mobileLarge ? 25.5 : isLarge ? 14.8 : 12.8;
+  const valFont = mobileLarge ? 24.5 : isLarge ? 14.4 : 12.6;
+  const lineStep = mobileLarge ? 26.5 : isLarge ? 17.5 : 14.8;
+  const nameLineStep = mobileLarge ? 24.5 : isLarge ? 16.0 : 13.6;
+  const maxLabelChars = mobileLarge ? 12 : isLarge ? 14 : 13;
+
+  const prepareLabels = (nodes: SankeyNode[]) => {
+    for (const nd of nodes) {
+      nd.nameLines = wrapLabelText(nd.name, maxLabelChars, 2);
+    }
+  };
+  prepareLabels(leftNodes);
+  prepareLabels(rightNodes);
+
+  const getBlockHalfH = (nd: SankeyNode) => {
+    const lineCount = nd.nameLines?.length || 1;
+    const base = lineCount > 1 ? lineStep * 1.48 : lineStep;
+    return base + Math.max(pctFont, valFont) * 0.55;
+  };
 
   const resolveLabels = (nodes: SankeyNode[]) => {
+    if (nodes.length === 0) return;
     const sorted = [...nodes].sort((a, b) => (a.midY ?? 0) - (b.midY ?? 0));
-    const yEdge = isLarge ? 28 : 22;
-    const yMin = yEdge;
-    const yMax = H - yEdge;
+    const blockGapPad = mobileLarge ? 8 : isLarge ? 8 : 6;
+    const edgeMargin = 4;
+    const firstMin = getBlockHalfH(sorted[0]) + edgeMargin;
+    const lastMax = H - getBlockHalfH(sorted[sorted.length - 1]) - edgeMargin;
+
     for (let i = 0; i < sorted.length; i++) {
-      sorted[i].ly = Math.max(yMin, Math.min(yMax, sorted[i].midY ?? 0));
-      if (i > 0 && sorted[i].ly! - sorted[i - 1].ly! < minLabelGap) {
-        sorted[i].ly = Math.min(yMax, sorted[i - 1].ly! + minLabelGap);
+      const halfCur = getBlockHalfH(sorted[i]);
+      const curMin = halfCur + edgeMargin;
+      const curMax = H - halfCur - edgeMargin;
+      sorted[i].ly = Math.max(curMin, Math.min(curMax, sorted[i].midY ?? 0));
+      if (i > 0) {
+        const needed = getBlockHalfH(sorted[i - 1]) + halfCur + blockGapPad;
+        if (sorted[i].ly! - sorted[i - 1].ly! < needed) {
+          sorted[i].ly = Math.min(curMax, sorted[i - 1].ly! + needed);
+        }
       }
     }
     for (let i = sorted.length - 2; i >= 0; i--) {
-      if (sorted[i + 1].ly! - sorted[i].ly! < minLabelGap) {
-        sorted[i].ly = Math.max(yMin, sorted[i + 1].ly! - minLabelGap);
+      const halfCur = getBlockHalfH(sorted[i]);
+      const curMin = halfCur + edgeMargin;
+      const needed = halfCur + getBlockHalfH(sorted[i + 1]) + blockGapPad;
+      if (sorted[i + 1].ly! - sorted[i].ly! < needed) {
+        sorted[i].ly = Math.max(curMin, sorted[i + 1].ly! - needed);
       }
     }
+    if (sorted[0].ly! < firstMin) sorted[0].ly = firstMin;
+    if (sorted[sorted.length - 1].ly! > lastMax) sorted[sorted.length - 1].ly = lastMax;
   };
   resolveLabels(leftNodes);
   resolveLabels(rightNodes);
@@ -645,35 +748,54 @@ export const MonthlySankeySVG: React.FC<MonthlySankeyProps> = ({
               {...handlers}
             />
             <g pointerEvents="none">
-              <text
-                className="pie-ext-val"
-                fontSize={pctFont}
-                fontWeight="800"
-                style={{ fill: nd.color }}
-                textAnchor="end"
-                x={leftX - 8}
-                y={(nd.ly! - lineStep).toFixed(1)}
-              >
-                {fmtPct(nd.pct)}
-              </text>
-              <text
-                className="pie-ext-name"
-                fontSize={nameFont}
-                textAnchor="end"
-                x={leftX - 8}
-                y={nd.ly!.toFixed(1)}
-              >
-                {nd.name}
-              </text>
-              <text
-                className="pie-ext-val"
-                fontSize={valFont}
-                textAnchor="end"
-                x={leftX - 8}
-                y={(nd.ly! + lineStep).toFixed(1)}
-              >
-                {fmtMoney(nd.value)}
-              </text>
+              {(() => {
+                const lines = nd.nameLines && nd.nameLines.length > 0 ? nd.nameLines : [nd.name];
+                const isMulti = lines.length > 1;
+                const pctY = isMulti ? nd.ly! - lineStep * 1.48 : nd.ly! - lineStep;
+                const valY = isMulti ? nd.ly! + lineStep * 1.48 : nd.ly! + lineStep;
+                const nameY0 = isMulti ? nd.ly! - nameLineStep * 0.48 : nd.ly!;
+                return (
+                  <>
+                    <text
+                      className="pie-ext-val"
+                      fontSize={pctFont}
+                      fontWeight="800"
+                      style={{ fill: nd.color }}
+                      textAnchor="end"
+                      x={leftX - 8}
+                      y={pctY.toFixed(1)}
+                    >
+                      {fmtPct(nd.pct)}
+                    </text>
+                    <text
+                      className="pie-ext-name"
+                      fontSize={nameFont}
+                      textAnchor="end"
+                      x={leftX - 8}
+                      y={nameY0.toFixed(1)}
+                    >
+                      {lines.map((ln, lIdx) => (
+                        <tspan
+                          key={lIdx}
+                          x={leftX - 8}
+                          dy={lIdx === 0 ? 0 : nameLineStep}
+                        >
+                          {ln}
+                        </tspan>
+                      ))}
+                    </text>
+                    <text
+                      className="pie-ext-val"
+                      fontSize={valFont}
+                      textAnchor="end"
+                      x={leftX - 8}
+                      y={valY.toFixed(1)}
+                    >
+                      {fmtMoney(nd.value)}
+                    </text>
+                  </>
+                );
+              })()}
             </g>
           </g>
         );
@@ -727,35 +849,55 @@ export const MonthlySankeySVG: React.FC<MonthlySankeyProps> = ({
               {...handlers}
             />
             <g pointerEvents="none">
-              <text
-                className="pie-ext-val"
-                fontSize={pctFont}
-                fontWeight="800"
-                style={{ fill: nd.color }}
-                textAnchor="start"
-                x={rightX + nodeW + 8}
-                y={(nd.ly! - lineStep).toFixed(1)}
-              >
-                {fmtPct(nd.pct)}
-              </text>
-              <text
-                className="pie-ext-name"
-                fontSize={nameFont}
-                textAnchor="start"
-                x={rightX + nodeW + 8}
-                y={nd.ly!.toFixed(1)}
-              >
-                {nd.name}
-              </text>
-              <text
-                className="pie-ext-val"
-                fontSize={valFont}
-                textAnchor="start"
-                x={rightX + nodeW + 8}
-                y={(nd.ly! + lineStep).toFixed(1)}
-              >
-                {fmtMoney(nd.value)}
-              </text>
+              {(() => {
+                const lines = nd.nameLines && nd.nameLines.length > 0 ? nd.nameLines : [nd.name];
+                const isMulti = lines.length > 1;
+                const pctY = isMulti ? nd.ly! - lineStep * 1.48 : nd.ly! - lineStep;
+                const valY = isMulti ? nd.ly! + lineStep * 1.48 : nd.ly! + lineStep;
+                const nameY0 = isMulti ? nd.ly! - nameLineStep * 0.48 : nd.ly!;
+                const rx = rightX + nodeW + 8;
+                return (
+                  <>
+                    <text
+                      className="pie-ext-val"
+                      fontSize={pctFont}
+                      fontWeight="800"
+                      style={{ fill: nd.color }}
+                      textAnchor="start"
+                      x={rx}
+                      y={pctY.toFixed(1)}
+                    >
+                      {fmtPct(nd.pct)}
+                    </text>
+                    <text
+                      className="pie-ext-name"
+                      fontSize={nameFont}
+                      textAnchor="start"
+                      x={rx}
+                      y={nameY0.toFixed(1)}
+                    >
+                      {lines.map((ln, lIdx) => (
+                        <tspan
+                          key={lIdx}
+                          x={rx}
+                          dy={lIdx === 0 ? 0 : nameLineStep}
+                        >
+                          {ln}
+                        </tspan>
+                      ))}
+                    </text>
+                    <text
+                      className="pie-ext-val"
+                      fontSize={valFont}
+                      textAnchor="start"
+                      x={rx}
+                      y={valY.toFixed(1)}
+                    >
+                      {fmtMoney(nd.value)}
+                    </text>
+                  </>
+                );
+              })()}
             </g>
           </g>
         );
